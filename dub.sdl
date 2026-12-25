@@ -1,0 +1,4 @@
+name "neko-security"
+description "Zero Trust policy core"
+license "Apache-2.0"
+targetType "library"
