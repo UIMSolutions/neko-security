@@ -36,7 +36,8 @@ enum long maxEvidenceAgeSeconds = 300;
 
 // Canonical protocol identifiers, not display names or ERP business keys.
 // No automatic normalization, whitespace, path separators or wildcards.
-private bool validToken(string value) @safe pure nothrow @nogc {
+/// Shared exact canonical token validation for policy inputs.
+bool validToken(string value) @safe pure nothrow @nogc {
     if (value.length == 0 || value.length > 256)
         return false;
     foreach (char c; value)
@@ -72,6 +73,18 @@ bool validPolicy(const(Rule)[] rules) @safe pure nothrow @nogc {
     return true;
 }
 
+/// Common mandatory gate for all evaluator variants. No implicit trust.
+bool validEvidence(const ref AccessRequest request, const ref Evidence evidence,
+                   long now) @safe pure nothrow @nogc {
+    if (!validRequest(request) || !evidence.authenticated ||
+        !evidence.deviceCompliant || !sameRequest(request, evidence.boundRequest))
+        return false;
+    // Check bounds before subtracting to avoid negative/overflowing age.
+    return now > 0 && evidence.observedAt > 0 &&
+        evidence.observedAt <= now && evidence.expiresAt > now &&
+        now - evidence.observedAt < maxEvidenceAgeSeconds;
+}
+
 /// Evaluation time is Unix seconds supplied by a trusted local clock.
 /// Request correlation is not replay prevention. The caller is responsible
 /// for authenticated provenance, nonce/session uniqueness and enforcement.
@@ -79,16 +92,7 @@ Decision evaluate(const ref AccessRequest request,
                   const ref Evidence evidence,
                   const(Rule)[] rules,
                   long now) @safe pure nothrow @nogc {
-    if (!validRequest(request) || !validPolicy(rules) ||
-        !evidence.authenticated || !evidence.deviceCompliant ||
-        !sameRequest(request, evidence.boundRequest))
-        return Decision.deny;
-
-    // Check bounds before subtracting to avoid negative/overflowing age.
-    if (now <= 0 || evidence.observedAt <= 0 ||
-        evidence.observedAt > now ||
-        evidence.expiresAt <= now ||
-        now - evidence.observedAt >= maxEvidenceAgeSeconds)
+    if (!validEvidence(request, evidence, now) || !validPolicy(rules))
         return Decision.deny;
 
     bool allowed;

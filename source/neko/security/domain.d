@@ -67,12 +67,18 @@ struct TrustEvidence {
     long expiresAt;
 }
 
-enum DecisionReason : ubyte { denied, granted, invalidContext, invalidEvidence }
+enum DecisionReason : ubyte {
+    denied, granted, invalidContext, invalidEvidence, invalidPolicy,
+    policyMismatch, incompleteAuthorization, explicitDeny, noMatchingRule
+}
 
 /// Internal diagnostic outcome, not a reusable access token or session grant.
 struct PolicyDecision {
     Decision effect;
     DecisionReason reason;
+    string policyId;
+    ulong revision;
+    string ruleId;
 }
 
 private bool validSubjectKind(SubjectKind kind) @safe pure nothrow @nogc {
@@ -117,6 +123,19 @@ bool tryAccessRequest(const ref SecurityContext context, out AccessRequest reque
     }
 }
 
+/// Shared typed evidence conversion; the core must still validate binding and time.
+bool tryCoreEvidence(const ref SecurityContext context, const ref TrustEvidence evidence,
+                     out Evidence coreEvidence) @safe {
+    AccessRequest boundRequest;
+    if (!tryAccessRequest(evidence.boundContext, boundRequest) ||
+        context.subject.kind != evidence.boundContext.subject.kind ||
+        context.resource.kind != evidence.boundContext.resource.kind)
+        return false;
+    coreEvidence = Evidence(boundRequest, evidence.authenticated,
+        evidence.deviceCompliant, evidence.observedAt, evidence.expiresAt);
+    return true;
+}
+
 /// Typed facade: delegate all access, time-window and policy precedence checks
 /// to the existing policy engine. Do not treat successful mapping as trust.
 PolicyDecision evaluateContext(const ref SecurityContext context,
@@ -127,14 +146,10 @@ PolicyDecision evaluateContext(const ref SecurityContext context,
     if (!tryAccessRequest(context, request))
         return PolicyDecision(Decision.deny, DecisionReason.invalidContext);
 
-    AccessRequest boundRequest;
-    if (!tryAccessRequest(evidence.boundContext, boundRequest) ||
-        context.subject.kind != evidence.boundContext.subject.kind ||
-        context.resource.kind != evidence.boundContext.resource.kind)
+    Evidence coreEvidence;
+    if (!tryCoreEvidence(context, evidence, coreEvidence))
         return PolicyDecision(Decision.deny, DecisionReason.invalidEvidence);
 
-    auto coreEvidence = Evidence(boundRequest, evidence.authenticated,
-        evidence.deviceCompliant, evidence.observedAt, evidence.expiresAt);
     auto decision = evaluate(request, coreEvidence, rules, now);
     return PolicyDecision(decision, decision == Decision.grant ?
         DecisionReason.granted : DecisionReason.denied);
