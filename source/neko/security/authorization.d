@@ -108,7 +108,8 @@ bool validSnapshot(const ref PolicySnapshot snapshot) @safe pure nothrow @nogc {
     return true;
 }
 
-private bool validAuthorizationEvidence(const ref AuthorizationEvidence evidence)
+/// Validate the complete role set and all attribute tuples before publication.
+bool validAuthorizationEvidence(const ref AuthorizationEvidence evidence)
     @safe pure nothrow @nogc {
     if (!evidence.rolesComplete || evidence.roles.length > maxRoles ||
         evidence.attributes.length > maxAttributes)

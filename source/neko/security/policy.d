@@ -73,16 +73,23 @@ bool validPolicy(const(Rule)[] rules) @safe pure nothrow @nogc {
     return true;
 }
 
+/// Common correlation and time gate for independently verified observations.
+/// The caller must establish provenance; this function verifies no proof.
+bool validObservation(const ref AccessRequest request, const ref AccessRequest boundRequest,
+                      long observedAt, long expiresAt, long now) @safe pure nothrow @nogc {
+    if (!validRequest(request) || !sameRequest(request, boundRequest))
+        return false;
+    // Check bounds before subtracting to avoid negative/overflowing age.
+    return now > 0 && observedAt > 0 &&
+        observedAt <= now && expiresAt > now &&
+        now - observedAt < maxEvidenceAgeSeconds;
+}
+
 /// Common mandatory gate for all evaluator variants. No implicit trust.
 bool validEvidence(const ref AccessRequest request, const ref Evidence evidence,
                    long now) @safe pure nothrow @nogc {
-    if (!validRequest(request) || !evidence.authenticated ||
-        !evidence.deviceCompliant || !sameRequest(request, evidence.boundRequest))
-        return false;
-    // Check bounds before subtracting to avoid negative/overflowing age.
-    return now > 0 && evidence.observedAt > 0 &&
-        evidence.observedAt <= now && evidence.expiresAt > now &&
-        now - evidence.observedAt < maxEvidenceAgeSeconds;
+    return evidence.authenticated && evidence.deviceCompliant &&
+        validObservation(request, evidence.boundRequest, evidence.observedAt, evidence.expiresAt, now);
 }
 
 /// Evaluation time is Unix seconds supplied by a trusted local clock.
