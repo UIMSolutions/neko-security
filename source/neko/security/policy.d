@@ -141,6 +141,21 @@ Decision evaluate(const ref AccessRequest request,
     assert(evaluate(other, evidence, [allow], 1100) == Decision.deny);
     evidence.boundRequest = request;
 
+    // Even correctly correlated evidence cannot extend an existing grant.
+    other = request;
+    other.subjectId = "bob";
+    evidence.boundRequest = other;
+    assert(evaluate(other, evidence, [allow], 1100) == Decision.deny);
+    other = request;
+    other.resourceId = "inventory";
+    evidence.boundRequest = other;
+    assert(evaluate(other, evidence, [allow], 1100) == Decision.deny);
+    other = request;
+    other.action = "write";
+    evidence.boundRequest = other;
+    assert(evaluate(other, evidence, [allow], 1100) == Decision.deny);
+    evidence.boundRequest = request;
+
     // Deny even with matching rules if evidence is missing or stale.
     evidence.authenticated = false;
     assert(evaluate(request, evidence, [allow], 1100) == Decision.deny);
