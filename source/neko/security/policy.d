@@ -47,7 +47,8 @@ private bool validToken(string value) @safe pure nothrow @nogc {
     return true;
 }
 
-private bool validRequest(const ref AccessRequest request) @safe pure nothrow @nogc {
+/// Validate all canonical policy request identifiers without normalization.
+bool validRequest(const ref AccessRequest request) @safe pure nothrow @nogc {
     return validToken(request.subjectId) && validToken(request.resourceId) &&
         validToken(request.action) && validToken(request.securityDomain) &&
         validToken(request.deviceId) && validToken(request.requestId);
