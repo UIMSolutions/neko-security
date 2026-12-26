@@ -1,20 +1,37 @@
 # Zero Trust Core (draft)
+
 Reference: NIST SP 800-207, https://doi.org/10.6028/NIST.SP.800-207, sections 2.1, 3 and 3.3.
 
-The policy engine is a transport-independent library. Policy administration and enforcement are separate logical responsibilities. The initial evaluator uses exact subject/resource/action matching, mandatory evidence, default deny and deny precedence.
+## Architecture and invariants
 
-Evidence is a test-only trust boundary until authenticated adapters validate provenance, freshness and binding to the request. This library is not a gateway, authentication system or production security control.
+The policy engine is a transport-independent library. Policy administration and enforcement remain separate logical responsibilities. The evaluator is deterministic, uses exact matches for subject, resource, action and security domain, and denies by default. A malformed policy snapshot or an explicit matching denial takes precedence over all grants. No wildcard, implicit domain or normalization is supported.
+
+All protocol identifiers must be nonempty, 1–256 ASCII characters from letters, digits, dot, underscore, hyphen and colon. These are canonical protocol identifiers, not necessarily native ERP business IDs or user-visible names; the future resource registry must map those identifiers explicitly without collisions.
+
+For prototype evaluation, evidence must be bound to the exact subject, resource, action, domain, device and request ID. It must indicate authenticated identity and compliant device posture. The caller supplies trustworthy Unix seconds; the observation must not be in the future, the expiry is exclusive, and observation age must be below 300 seconds. This fixed limit is a conservative prototype choice, not a NIST requirement. No network client may supply trusted evidence or evaluation time directly. Request binding is not replay prevention: an authenticated adapter must enforce provenance, request/session uniqueness, secure time and revocation. A domain ID alone is not network isolation or cross-domain authorization.
+
+The current data structures are trusted in-process inputs, not cryptographic proof. No authenticated adapter or enforcement point is implemented, so this library must not be used as a production security boundary. Do not retain mutable snapshots across concurrent writers: the caller must publish immutable or otherwise synchronized policy/evidence snapshots.
 
 ## Traceability
-| Requirement | Status |
-|---|---|
-| 2.1(1) Resource model | Minimal identifier only |
-| 2.1(2) Secure transport | Pending |
-| 2.1(3) Session lifecycle | Pending |
-| 2.1(4) Dynamic policy | Initial evaluator |
-| 2.1(5) Asset posture | Evidence placeholder |
-| 2.1(6) Continuous authorization | Pending |
-| 2.1(7) Telemetry | Pending |
-| 3.3 Criteria-based algorithm | Initial evaluator |
 
-Next: review UIM Foundation/Framework releases and reuse appropriate APIs before adding dependencies; add verified evidence adapters, policy validation, session lifecycle and enforcement. No classified-system approval is implied.
+| Requirement | Status / test coverage |
+|---|---|
+| 2.1(1) Resource model | Canonical resource and domain identifiers; registry pending |
+| 2.1(2) Secure transport | Pending |
+| 2.1(3) Session lifecycle | Pending; request correlation only |
+| 2.1(4) Dynamic policy | Exact matching; default deny, deny precedence, malformed snapshot and domain separation tested |
+| 2.1(5) Asset posture | Placeholder from trusted adapter; missing or stale evidence rejected |
+| 2.1(6) Continuous authorization | Time-window evaluation tested; event-driven revocation and enforcement pending |
+| 2.1(7) Telemetry | Pending |
+| 3.3 Criteria-based algorithm | Initial deterministic evaluator and negative-path regression tests |
+
+## UIM reuse assessment (26 December 2026)
+
+Reviewed the published tags [UIM Foundation v0.2.0](https://github.com/UIMSolutions/uim-foundation/tree/v0.2.0) and [UIM Framework v26.12.3](https://github.com/UIMSolutions/uim-framework/tree/v26.12.3). No runtime dependency is introduced in this core stabilization step.
+
+- Foundation `uim.foundation.core.typedidentifier` / `StringId!Tag` is the candidate for domain-model identifiers. It is explicitly experimental at this tag; checked value extraction can throw, so it is not plugged directly into the current `@safe pure nothrow @nogc` evaluator. Reuse in model/adapters after contract tests and dependency pinning, rather than designing a duplicate generic identifier type.
+- Foundation `uim.foundation.core.validation.ValidationResult` is suitable for future policy import diagnostics; `Result!(T,E)` is a candidate for adapter errors. Authorization denial is not an infrastructure error, and the evaluation default remains deny.
+- Framework `uim.service.infrastructure.security.context.ITokenVerifier` is a candidate adapter contract, not an accepted source of trust by itself. At this reviewed tag, the context resolver supports unverified identification and header fallback; HS256 and RS256 verification only tests expiry when the claim is present and of the expected type; issuer validation is absent and RS256 audience validation is optional. Before reuse, require strict issuer/audience/expiry/subject/tenant checks, key rotation, explicit identity provenance, fail-closed behavior and negative integration tests. Never infer verified identity or posture from request headers or decoded unverified claims.
+- Framework transport integration and vibe.d belong in adapters, not the policy domain. Do not add a dependency from Foundation or Framework to Neko Security.
+
+Next: define a typed subject/resource/device model, use a verified evidence adapter port, validate policy snapshots at load time, and implement session lifecycle and enforcement. No classified-system approval is implied.
