@@ -113,8 +113,10 @@ Decision evaluate(const ref AccessRequest request,
     assert(evaluate(request, evidence, [allow], 1100) == Decision.grant);
     assert(evaluate(request, evidence, [allow, deny], 1100) == Decision.deny);
     assert(evaluate(request, evidence, [deny, allow], 1100) == Decision.deny);
-    assert(evaluate(request, Evidence.init, [allow], 1100) == Decision.deny);
-    assert(evaluate(AccessRequest.init, evidence, [allow], 1100) == Decision.deny);
+    Evidence emptyEvidence;
+    AccessRequest emptyRequest;
+    assert(evaluate(request, emptyEvidence, [allow], 1100) == Decision.deny);
+    assert(evaluate(emptyRequest, evidence, [allow], 1100) == Decision.deny);
 
     // Every binding dimension is mandatory.
     auto other = request;
